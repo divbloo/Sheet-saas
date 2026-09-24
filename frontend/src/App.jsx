@@ -44,6 +44,11 @@ import {
   getSheetTableWidth,
 } from "./utils/gridLayout";
 import {
+  getLoadedRowRanges,
+  getSheetReconnectPlan,
+  mergeRefreshedRowChunks,
+} from "./utils/realtimeSync";
+import {
   assertSupportedExcelFile,
   assertSupportedSpreadsheetFile,
   createWorkbook,
@@ -180,6 +185,8 @@ function App() {
   const itemDescriptionOptionsLoadedAtRef = useRef(0);
   const sheetLoadCacheRef = useRef(new Map());
   const sheetLoadInFlightRef = useRef(new Map());
+  const sheetResyncInFlightRef = useRef(null);
+  const socketNeedsResyncRef = useRef(false);
   const contextMenuRef = useRef(null);
   const gridRef = useRef(null);
 
@@ -1484,6 +1491,112 @@ function App() {
     });
   };
 
+  const resyncActiveSheet = (sheetId) => {
+    const activeSheet = selectedSheetRef.current;
+    if (!sheetId || activeSheet?._id !== sheetId) return Promise.resolve();
+
+    if (sheetResyncInFlightRef.current?.sheetId === sheetId) {
+      return sheetResyncInFlightRef.current.promise;
+    }
+
+    const loadedRanges = getLoadedRowRanges(activeSheet.data, ROW_LOAD_STEP);
+    const draftKeysAtStart = new Set(
+      Array.from(localCellDraftsRef.current.keys()).filter((key) => key.startsWith(`${sheetId}:`))
+    );
+
+    const syncPromise = (async () => {
+      setSavingStatus((current) => current === "Unsaved changes..." ? current : "Syncing...");
+
+      try {
+        const refreshedChunks = [];
+        const refreshedRowOwners = {};
+        let refreshedTotal = null;
+
+        for (const range of loadedRanges) {
+          const limit = range.end - range.start;
+          const res = await authFetch(
+            API_URL + "/sheet/" + sheetId + "/rows?start=" + range.start + "&limit=" + limit
+          );
+          const data = await res.json();
+
+          if (!res.ok) throw new Error(data.message || "Failed to refresh rows");
+
+          const responseStart = Number.isInteger(data.start) ? data.start : range.start;
+          refreshedChunks.push({
+            start: responseStart,
+            rows: normalizeData(data.rows || [], 0),
+          });
+          Object.assign(refreshedRowOwners, data.rowOwners || {});
+          refreshedTotal = normalizeRowTotal(data.total, refreshedTotal ?? activeSheet.data.length);
+        }
+
+        if (selectedSheetRef.current?._id !== sheetId) return;
+
+        setSelectedSheet((prev) => {
+          if (!prev || prev._id !== sheetId) return prev;
+
+          let nextData = mergeRefreshedRowChunks(
+            prev.data,
+            refreshedChunks,
+            (rowIndex, colIndex) => {
+              const key = getCellPatchKey(sheetId, { rowIndex, colIndex });
+              return draftKeysAtStart.has(key) || localCellDraftsRef.current.has(key);
+            }
+          );
+
+          if (Number.isInteger(refreshedTotal)) {
+            nextData = nextData.slice(0, refreshedTotal);
+          }
+
+          const nextRowOwners = { ...(prev.rowOwners || {}) };
+          loadedRanges.forEach(({ start, end }) => {
+            for (let rowIndex = start; rowIndex < end; rowIndex += 1) {
+              delete nextRowOwners[rowIndex];
+            }
+          });
+          Object.assign(nextRowOwners, refreshedRowOwners);
+
+          const nextSheet = {
+            ...prev,
+            data: prev.analytics?.totalFormulaCells > 0 ? recalculateData(nextData) : nextData,
+            rowOwners: nextRowOwners,
+          };
+          selectedSheetRef.current = nextSheet;
+          return nextSheet;
+        });
+
+        if (Number.isInteger(refreshedTotal)) {
+          setSheetRowTotal(refreshedTotal);
+          setVisibleRows((count) => Math.min(count, refreshedTotal));
+        }
+
+        await loadPendingCodeRows(sheetId);
+        const hasUnsavedDrafts = Array.from(localCellDraftsRef.current.keys())
+          .some((key) => key.startsWith(`${sheetId}:`));
+        if (hasUnsavedDrafts) {
+          setSavingStatus("Unsaved changes...");
+        } else {
+          setSavingStatus("Synced");
+          window.setTimeout(() => {
+            setSavingStatus((current) => current === "Synced" ? "" : current);
+          }, 1200);
+        }
+      } catch {
+        setSavingStatus((current) => current === "Unsaved changes..." ? current : "Sync failed");
+        window.setTimeout(() => {
+          setSavingStatus((current) => current === "Sync failed" ? "" : current);
+        }, 2000);
+      }
+    })().finally(() => {
+      if (sheetResyncInFlightRef.current?.promise === syncPromise) {
+        sheetResyncInFlightRef.current = null;
+      }
+    });
+
+    sheetResyncInFlightRef.current = { sheetId, promise: syncPromise };
+    return syncPromise;
+  };
+
   const handleGridScroll = (event) => {
     const grid = event.currentTarget;
     const nextScrollTop = grid.scrollTop;
@@ -2715,16 +2828,24 @@ function App() {
     socketRef.current.on("connect", () => {
       setConnectionStatus("online");
       const activeSheetId = selectedSheetRef.current?._id;
-      if (activeSheetId) {
-        socketRef.current.emit("join-sheet", activeSheetId);
+      const reconnectPlan = getSheetReconnectPlan(activeSheetId, socketNeedsResyncRef.current);
+      socketNeedsResyncRef.current = false;
+
+      if (reconnectPlan.shouldJoin) {
+        socketRef.current.emit("join-sheet", reconnectPlan.sheetId);
+      }
+      if (reconnectPlan.shouldResync) {
+        void resyncActiveSheet(reconnectPlan.sheetId);
       }
     });
 
     socketRef.current.on("connect_error", () => {
+      socketNeedsResyncRef.current = true;
       setConnectionStatus("offline");
     });
 
     socketRef.current.on("disconnect", () => {
+      socketNeedsResyncRef.current = true;
       setConnectionStatus("offline");
     });
 
