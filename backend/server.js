@@ -70,6 +70,7 @@ const {
   rowNeedsCode,
 } = require("./utils/sheetRows");
 const { createERPTemplateData } = require("./utils/erpTemplates");
+const { createSheetPresence } = require("./utils/sheetPresence");
 const { auth } = require("./utils/userHelpers");
 const {
   createGracefulShutdown,
@@ -2036,25 +2037,27 @@ app.get("/admin/analytics", auth, async (req, res) => {
 
 /* SOCKET */
 
-const onlineUsersBySheet = new Map();
-
-const getOnlineUsers = (sheetId) => {
-  return Array.from(onlineUsersBySheet.get(sheetId)?.values() || []);
-};
+const sheetPresence = createSheetPresence();
 
 const broadcastPresence = async (sheetId) => {
-  if (!isValidObjectId(sheetId)) {
-    return;
-  }
-
-  const users = getOnlineUsers(sheetId);
-
-  await Sheet.findByIdAndUpdate(sheetId, {
-    "analytics.activeUsers": users.length,
-  });
-
+  const users = sheetPresence.list(sheetId);
   io.to(sheetId).emit("presence-updated", users);
+
+  try {
+    await Sheet.findByIdAndUpdate(sheetId, {
+      "analytics.activeUsers": users.length,
+    });
+  } catch (error) {
+    console.error("Failed to persist sheet presence:", error.message);
+  }
 };
+
+function leavePresenceRoom(socket, sheetId) {
+  if (socket.pendingSheetJoin?.sheetId === sheetId) socket.pendingSheetJoin = null;
+  if (socket.currentSheetId === sheetId) socket.currentSheetId = null;
+  socket.leave(sheetId);
+  if (sheetPresence.leave(sheetId, socket.id)) void broadcastPresence(sheetId);
+}
 
 io.use((socket, next) => {
   try {
@@ -2079,21 +2082,25 @@ io.on("connection", (socket) => {
         return;
       }
 
+      const pendingJoin = { sheetId };
+      socket.pendingSheetJoin = pendingJoin;
       const { sheet, role } = await findSheetForUser(sheetId, socket.user.id);
+      if (!socket.connected || socket.pendingSheetJoin !== pendingJoin) return;
+      socket.pendingSheetJoin = null;
 
       if (!sheet || !canRead(role)) {
         socket.emit("socket-error", "Access denied");
         return;
       }
 
+      const previousSheetId = socket.currentSheetId;
+      if (previousSheetId && previousSheetId !== sheetId) {
+        leavePresenceRoom(socket, previousSheetId);
+      }
       socket.join(sheetId);
       socket.currentSheetId = sheetId;
 
-      if (!onlineUsersBySheet.has(sheetId)) {
-        onlineUsersBySheet.set(sheetId, new Map());
-      }
-
-      onlineUsersBySheet.get(sheetId).set(socket.id, {
+      sheetPresence.join(sheetId, {
         socketId: socket.id,
         userId: socket.user.id,
         email: socket.user.email,
@@ -2107,22 +2114,13 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("leave-sheet", async (sheetId) => {
+  socket.on("leave-sheet", (sheetId) => {
     if (!isValidObjectId(sheetId)) {
       socket.emit("socket-error", "Invalid sheet id");
       return;
     }
 
-    socket.leave(sheetId);
-
-    if (onlineUsersBySheet.has(sheetId)) {
-      onlineUsersBySheet.get(sheetId).delete(socket.id);
-      await broadcastPresence(sheetId);
-    }
-
-    if (socket.currentSheetId === sheetId) {
-      socket.currentSheetId = null;
-    }
+    leavePresenceRoom(socket, sheetId);
   });
 
   socket.on("cell-change", async ({ sheetId, rowIndex, colIndex, value, formula, patches }, ack) => {
@@ -2281,12 +2279,11 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("disconnect", async () => {
+  socket.on("disconnect", () => {
     const sheetId = socket.currentSheetId;
 
-    if (sheetId && onlineUsersBySheet.has(sheetId)) {
-      onlineUsersBySheet.get(sheetId).delete(socket.id);
-      await broadcastPresence(sheetId);
+    if (sheetId && sheetPresence.leave(sheetId, socket.id)) {
+      void broadcastPresence(sheetId);
     }
   });
 });
