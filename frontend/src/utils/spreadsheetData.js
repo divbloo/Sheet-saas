@@ -48,7 +48,7 @@ export const normalizeData = (data = [], minRows = MIN_SHEET_ROWS) => {
   return Array.from({ length: Math.max(minRows, data.length) }, (_, rowIndex) => {
     const row = data[rowIndex] || [];
     const sourceRow =
-      row.length > COLS
+      row.length === 16
         ? row.filter((_, index) => index !== LEGACY_PACKAGE_COLUMN_INDEX)
         : row;
 

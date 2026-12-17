@@ -35,6 +35,9 @@ export const DEFAULT_COLUMN_WIDTHS = {
   12: 150,
   13: 92,
   14: 220,
+  15: 125,
+  16: 190,
+  17: 125,
 };
 export const AUTO_COLUMN_LIMITS = {
   0: { min: 170, max: 300 },
@@ -52,6 +55,9 @@ export const AUTO_COLUMN_LIMITS = {
   12: { min: 90, max: 170 },
   13: { min: 72, max: 110 },
   14: { min: 150, max: 260 },
+  15: { min: 115, max: 165 },
+  16: { min: 170, max: 260 },
+  17: { min: 115, max: 165 },
 };
 
 export const defaultMeta = {
@@ -106,9 +112,18 @@ export const visibleErpHeaders = [
   "الكود",
   "التأكيد الثاني",
   "Modified Description",
+  "Source",
+  "Offer Line / Offer Number",
+  "Sector",
 ];
 
-export const COLS = 15;
+export const COLS = visibleErpHeaders.length;
+export const SOURCE_COLUMN = 15;
+export const OFFER_COLUMN = 16;
+export const SECTOR_COLUMN = 17;
+export const CRM_SOURCES = ["CRM A", "CRM B"];
+export const PROJECT_SOURCE = "PROJECT";
+export const SECTOR_OPTIONS = ["SCTP", "aquatics"];
 export const ROW_LOCK_LAST_COLUMN_INDEX = 10;
 export const FIRST_CONFIRMATION_COLUMN_INDEX = 11;
 export const CAIRO_TIMEZONE = "Africa/Cairo";

@@ -1,0 +1,64 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { getReportPeriod, buildActivityRows } = require("../utils/itemActivity");
+const { normalizeRowCells, compactRowCells, compactStoredRowCells } = require("../utils/sheetRows");
+const { validateSourceEdits } = require("../utils/sourceColumns");
+
+test("source restricts edits to the matching field and accepts literal offer text", () => {
+  const crm = [{ colIndex: 15, value: "CRM B" }];
+  const project = [{ colIndex: 15, value: "PROJECT" }];
+  const offer = { colIndex: 16, value: "=0012/7" };
+  const location = { colIndex: 17, value: "aquatics" };
+
+  assert.equal(validateSourceEdits([], [...crm, offer]), null);
+  assert.equal(validateSourceEdits([], [...project, location]), null);
+  assert.match(validateSourceEdits([], [...crm, location]), /when the source is PROJECT/);
+  assert.match(validateSourceEdits([], [...project, offer]), /when the source is CRM/);
+  assert.match(validateSourceEdits([], [offer]), /when the source is CRM/);
+  assert.match(validateSourceEdits([], [...project, { ...location, value: "Other" }]), /SCTP or aquatics/);
+});
+
+test("Source alone survives compact storage without shifting existing columns", () => {
+  const cells = Array(18).fill("");
+  cells[12] = "0123";
+  cells[15] = "PROJECT";
+  for (const compact of [compactRowCells, compactStoredRowCells]) {
+    const restored = normalizeRowCells(compact(cells));
+    assert.equal(restored[12].value, "0123");
+    assert.equal(restored[15].value, "PROJECT");
+  }
+});
+
+test("the last Cairo day is included and invalid calendar dates are rejected", () => {
+  const period = getReportPeriod("2026-04-24", "2026-04-24");
+  assert.equal(period.start.toISOString(), "2026-04-23T22:00:00.000Z");
+  assert.equal(period.end.toISOString(), "2026-04-24T21:00:00.000Z");
+  assert.equal(getReportPeriod("2026-02-30", "2026-03-01"), null);
+});
+
+test("a code event brings prior item and confirmation attribution into the report", () => {
+  const item = { rowIndex: 1, colIndex: 0, newValue: "Pump", userEmail: "item@example.com", createdAt: new Date("2026-04-22T10:00Z") };
+  const confirmation = { ...item, colIndex: 11, newValue: "Approved", userEmail: "review@example.com" };
+  const code = { ...item, colIndex: 12, newValue: "0010", userEmail: "code@example.com", createdAt: new Date("2026-04-23T10:00Z") };
+  const [row] = buildActivityRows([item, confirmation, code], code.createdAt);
+  assert.deepEqual(row, { rowIndex: 1, item, confirmation, code, source: "", offer: "", sector: "" });
+});
+
+test("the report shows the active Source details and preserves offer identifiers as text", () => {
+  const start = new Date("2026-04-23T00:00Z");
+  const previous = new Date("2026-04-22T10:00Z");
+  const changes = [
+    { rowIndex: 1, colIndex: 15, newValue: "CRM B", createdAt: previous },
+    { rowIndex: 1, colIndex: 16, newValue: "0007 / 02", createdAt: previous },
+    { rowIndex: 1, colIndex: 17, newValue: "SCTP", createdAt: previous },
+    { rowIndex: 1, colIndex: 12, newValue: "CAB-01", createdAt: start },
+    { rowIndex: 2, colIndex: 15, newValue: "PROJECT", createdAt: start },
+    { rowIndex: 2, colIndex: 16, newValue: "0004", createdAt: previous },
+    { rowIndex: 2, colIndex: 17, newValue: "aquatics", createdAt: start },
+    { rowIndex: 2, colIndex: 11, newValue: "Approved", createdAt: start },
+    { rowIndex: 3, colIndex: 15, newValue: "CRM A", createdAt: start },
+  ];
+
+  const sourceDetails = buildActivityRows(changes, start).map(({ source, offer, sector }) => [source, offer, sector]);
+  assert.deepEqual(sourceDetails, [["CRM B", "0007 / 02", ""], ["PROJECT", "", "aquatics"]]);
+});

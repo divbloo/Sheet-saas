@@ -70,6 +70,8 @@ const {
   rowNeedsCode,
 } = require("./utils/sheetRows");
 const { createERPTemplateData } = require("./utils/erpTemplates");
+const { ACTIVITY_COLUMNS, ACTIVITY_RESET_ADDRESS, getReportPeriod, buildActivityRows } = require("./utils/itemActivity");
+const { SOURCE_COLUMN, validateSourceEdits } = require("./utils/sourceColumns");
 const { createSheetPresence } = require("./utils/sheetPresence");
 const { auth } = require("./utils/userHelpers");
 const {
@@ -667,7 +669,7 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
     const rowIndex = Number(patch.rowIndex);
     const colIndex = Number(patch.colIndex);
 
-    if (!isValidCellIndex(rowIndex) || !isValidCellIndex(colIndex)) {
+    if (!isValidCellIndex(rowIndex) || !isValidCellIndex(colIndex) || colIndex >= DEFAULT_SHEET_COLS) {
       return;
     }
 
@@ -683,6 +685,15 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
     rowIndex: { $in: rowIndexes },
   });
   const existingRowsByIndex = new Map(existingRows.map((row) => [row.rowIndex, row]));
+  for (const [rowIndex, rowPatches] of patchesByRow) {
+    if (!rowPatches.some((patch) => patch.colIndex >= SOURCE_COLUMN)) continue;
+    const errorMessage = validateSourceEdits(normalizeRowCells(existingRowsByIndex.get(rowIndex)?.cells), rowPatches);
+    if (errorMessage) {
+      const error = new Error(errorMessage);
+      error.statusCode = 400;
+      throw error;
+    }
+  }
   const protectedRowIndexes = rowIndexes.filter((rowIndex) => (
     patchesByRow.get(rowIndex).some((patch) => patch.colIndex <= ROW_LOCK_LAST_COLUMN_INDEX)
   ));
@@ -1262,6 +1273,60 @@ app.get("/sheet/:id/pending-code-rows", auth, async (req, res) => {
   }
 });
 
+app.get("/sheet/:id/item-activity", auth, async (req, res) => {
+  const period = getReportPeriod(req.query.from, req.query.to);
+  if (!period) return res.status(400).json({ message: "Choose a valid report date range" });
+
+  try {
+    const { sheet, role } = await findSheetForUser(req.params.id, req.user.id);
+    if (!sheet || !canRead(role)) {
+      return res.status(404).json({ message: "Sheet not found or access denied" });
+    }
+
+    const reset = await ChangeLog.findOne({
+      sheetId: sheet._id,
+      changeType: "import",
+      createdAt: { $lt: period.end },
+      $or: [
+        { cellAddress: ACTIVITY_RESET_ADDRESS },
+        { cellAddress: "FULL_SHEET", newValue: /^Restored version / },
+      ],
+    }).sort({ createdAt: -1 }).select("createdAt").lean();
+    const changes = await ChangeLog.aggregate([
+      { $match: {
+        sheetId: sheet._id,
+        rowIndex: { $gte: 0 },
+        colIndex: { $in: ACTIVITY_COLUMNS },
+        changeType: { $in: ["value", "formula", "import"] },
+        cellAddress: { $nin: [ACTIVITY_RESET_ADDRESS, "FULL_SHEET"] },
+        createdAt: { $lt: period.end, ...(reset ? { $gte: reset.createdAt } : {}) },
+      } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $group: {
+        _id: { rowIndex: "$rowIndex", colIndex: "$colIndex" },
+        change: { $first: "$$ROOT" },
+      } },
+      { $replaceWith: "$change" },
+      { $project: { _id: 0, rowIndex: 1, colIndex: 1, newValue: 1, userId: 1, userEmail: 1, createdAt: 1 } },
+    ]);
+    const rows = buildActivityRows(changes, period.start);
+    const reportChanges = rows.flatMap(({ item, confirmation, code }) => [item, confirmation, code].filter(Boolean));
+    const userIds = [...new Set(reportChanges.map((change) => String(change.userId)))];
+    const users = await User.find({ _id: { $in: userIds } })
+      .select("username")
+      .lean();
+    const usernames = new Map(users.map((user) => [String(user._id), user.username]));
+    for (const change of reportChanges) {
+      change.author = usernames.get(String(change.userId)) || change.userEmail;
+      delete change.userId;
+      delete change.userEmail;
+    }
+    return sendJson(req, res, { rows });
+  } catch {
+    return res.status(500).json({ message: "Failed to generate item activity report" });
+  }
+});
+
 app.get("/sheet/:id/tax-export-rows", auth, async (req, res) => {
   try {
     const { sheet, role } = await findSheetForUser(req.params.id, req.user.id);
@@ -1471,12 +1536,24 @@ app.post("/sheet/:id/import-rows", auth, async (req, res) => {
 
     await runWithOptionalTransaction(async (session) => {
       const queryOptions = session ? { session } : undefined;
+      const reset = req.body.reset === true;
+      const auditContext = {
+        sheetId: sheet._id,
+        workspaceId: sheet.workspaceId || null,
+        userId: req.user.id,
+        userEmail: req.user.email,
+        changeType: "import",
+      };
+      const previousRows = reset || rows.length === 0
+        ? []
+        : await SheetRow.find({ sheetId: sheet._id, rowIndex: { $gte: start, $lt: start + rows.length } }, "rowIndex cells", queryOptions).lean();
+      const previousByIndex = new Map(previousRows.map((row) => [row.rowIndex, normalizeRowCells(row.cells)]));
 
       if (rowOperations.length > 0) {
         await SheetRow.bulkWrite(rowOperations, queryOptions);
       }
 
-      if (req.body.reset === true) {
+      if (reset) {
         const deleteFilter = rows.length > 0
           ? {
               sheetId: sheet._id,
@@ -1488,7 +1565,27 @@ app.post("/sheet/:id/import-rows", auth, async (req, res) => {
           : { sheetId: sheet._id };
 
         await SheetRow.deleteMany(deleteFilter, queryOptions);
+        await ChangeLog.insertMany([{ ...auditContext, rowIndex: 0, colIndex: 0, cellAddress: ACTIVITY_RESET_ADDRESS }], queryOptions);
       }
+
+      const activity = rows.flatMap((row, offset) => {
+        const rowIndex = start + offset;
+        const cells = normalizeRowCells(row);
+        return ACTIVITY_COLUMNS.flatMap((colIndex) => {
+          const value = cells[colIndex].value;
+          const previousValue = previousByIndex.get(rowIndex)?.[colIndex]?.value ?? "";
+          if (String(value) === String(previousValue)) return [];
+          return [{
+            ...auditContext,
+            rowIndex,
+            colIndex,
+            cellAddress: cellAddress(rowIndex, colIndex),
+            oldValue: previousValue,
+            newValue: value,
+          }];
+        });
+      });
+      if (activity.length) await ChangeLog.insertMany(activity, queryOptions);
 
       await Sheet.updateOne({ _id: sheet._id }, { $set: { data: [] } }, queryOptions);
       await updateSheetAnalytics(sheet, req.user.email, {

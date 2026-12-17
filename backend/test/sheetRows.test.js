@@ -22,7 +22,7 @@ test("normalizeRowCells pads rows to the configured sheet width", () => {
 
 test("normalizeRowCells drops the legacy package column", () => {
   const row = normalizeRowCells(
-    Array.from({ length: DEFAULT_SHEET_COLS + 1 }, (_, index) => ({ value: `C${index}` }))
+    Array.from({ length: 16 }, (_, index) => ({ value: `C${index}` }))
   );
 
   assert.equal(row.length, DEFAULT_SHEET_COLS);

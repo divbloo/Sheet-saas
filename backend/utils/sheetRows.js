@@ -1,4 +1,5 @@
-const DEFAULT_SHEET_COLS = 15;
+const DEFAULT_SHEET_COLS = 18;
+const LEGACY_ROW_WIDTH = 16;
 const LEGACY_PACKAGE_COLUMN_INDEX = 8;
 const {
   FIRST_CONFIRMATION_COLUMN_INDEX,
@@ -24,7 +25,7 @@ const createCell = (value = "") => ({
 
 const normalizeRowCells = (cells = []) => {
   const sourceCells =
-    cells.length > DEFAULT_SHEET_COLS
+    cells.length === LEGACY_ROW_WIDTH
       ? cells.filter((_, index) => index !== LEGACY_PACKAGE_COLUMN_INDEX)
       : cells;
 
@@ -65,6 +66,8 @@ const compactRowCells = (cells = []) => {
     compactCells.pop();
   }
 
+  // A 16-cell payload is reserved for the old layout with a Package column.
+  if (compactCells.length === LEGACY_ROW_WIDTH) compactCells.push("");
   return compactCells;
 };
 
@@ -83,6 +86,9 @@ const compactStoredRowCells = (cells = []) => {
     storedCells.pop();
   }
 
+  if (storedCells.length === LEGACY_ROW_WIDTH) {
+    storedCells.push({ value: "", formula: "", style: {} });
+  }
   return storedCells;
 };
 

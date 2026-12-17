@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import ItemDescriptionBuilderModal from "./components/ItemDescriptionBuilderModal";
+import ItemActivityReport from "./components/ItemActivityReport";
 import defaultErpOptions from "./defaultErpOptions.json";
 import {
   API_URL,
@@ -12,6 +13,7 @@ import {
   CELL_VERTICAL_PADDING,
   COLS,
   CONTEXT_MENU_MARGIN,
+  CRM_SOURCES,
   DEFAULT_LINE_HEIGHT,
   DEFAULT_ROW_HEIGHT,
   DEFAULT_COLUMN_WIDTHS,
@@ -19,8 +21,13 @@ import {
   FIRST_CONFIRMATION_COLUMN_INDEX,
   IMPORT_BATCH_SIZE,
   INITIAL_VISIBLE_ROWS,
+  OFFER_COLUMN,
+  PROJECT_SOURCE,
   ROW_LOAD_STEP,
   ROW_LOCK_LAST_COLUMN_INDEX,
+  SECTOR_COLUMN,
+  SECTOR_OPTIONS,
+  SOURCE_COLUMN,
   VIRTUAL_ROW_BUFFER,
   VIRTUAL_ROW_WINDOW,
   clamp,
@@ -200,6 +207,11 @@ function App() {
   const isFirstConfirmationColumn = (colIndex) => colIndex === FIRST_CONFIRMATION_COLUMN_INDEX;
   const isRowLoaded = (rowIndex) => Array.isArray(selectedSheet?.data?.[rowIndex]);
   const getSheetCell = (rowIndex, colIndex) => normalizeCell(selectedSheet?.data?.[rowIndex]?.[colIndex]);
+  const isSourceFieldEnabled = (rowIndex, colIndex) => {
+    if (colIndex === OFFER_COLUMN) return CRM_SOURCES.includes(getSheetCell(rowIndex, SOURCE_COLUMN).value);
+    if (colIndex === SECTOR_COLUMN) return getSheetCell(rowIndex, SOURCE_COLUMN).value === PROJECT_SOURCE;
+    return true;
+  };
 
   const canEditProtectedRow = (rowIndex) => {
     if (!canEdit) return false;
@@ -211,6 +223,7 @@ function App() {
   const canEditCell = (rowIndex, colIndex) => (
     canEdit &&
     isRowLoaded(rowIndex) &&
+    isSourceFieldEnabled(rowIndex, colIndex) &&
     (!isFirstConfirmationColumn(colIndex) || isFirstConfirmationEditOpen()) &&
     (
       colIndex > ROW_LOCK_LAST_COLUMN_INDEX ||
@@ -227,6 +240,9 @@ function App() {
   };
 
   const getCellLockMessage = (rowIndex, colIndex) => {
+    if (!isSourceFieldEnabled(rowIndex, colIndex)) {
+      return colIndex === OFFER_COLUMN ? "Select CRM A or CRM B to edit the offer" : "Select PROJECT to edit the sector";
+    }
     if (isFirstConfirmationColumn(colIndex) && !isFirstConfirmationEditOpen()) {
       return firstConfirmationLockMessage;
     }
@@ -875,6 +891,8 @@ function App() {
   };
 
   const getDropdownOptions = (rowIndex, colIndex) => {
+    if (colIndex === SOURCE_COLUMN) return [...CRM_SOURCES, PROJECT_SOURCE];
+    if (colIndex === SECTOR_COLUMN) return SECTOR_OPTIONS;
     if (rowIndex === 0) return null;
 
     const row = selectedSheet?.data?.[rowIndex] || [];
@@ -1242,11 +1260,15 @@ function App() {
       return;
     }
 
+    if (colIndex === SOURCE_COLUMN && inputValue !== "" && ![...CRM_SOURCES, PROJECT_SOURCE].includes(inputValue)) return;
+    if (colIndex === SECTOR_COLUMN && inputValue !== "" && !SECTOR_OPTIONS.includes(inputValue)) return;
+    if (colIndex === SOURCE_COLUMN) flushPendingCellSave();
+
     const makeCellPatch = (row, col, value) => ({
       rowIndex: row,
       colIndex: col,
-      value: String(value).startsWith("=") ? evaluateFormula(value, selectedSheet?.data || []) : value,
-      formula: String(value).startsWith("=") ? value : "",
+      value: col < SOURCE_COLUMN && String(value).startsWith("=") ? evaluateFormula(value, selectedSheet?.data || []) : value,
+      formula: col < SOURCE_COLUMN && String(value).startsWith("=") ? value : "",
     });
 
     const patches = [makeCellPatch(rowIndex, colIndex, inputValue)];
@@ -2368,9 +2390,14 @@ function App() {
       }
     }
 
-    const importedData = normalizeData(
-      rows.map((row) => row.map((value) => ({ value: value || "", style: defaultCellStyle })))
+    const sourceColumnPresent = maxCols > SOURCE_COLUMN + 1 || rows.some((row) =>
+      ["Source", ...CRM_SOURCES, PROJECT_SOURCE].includes(row[SOURCE_COLUMN])
     );
+    const importedData = normalizeData(rows.map((row) => {
+      const cells = row.map((value) => ({ value: value || "", style: defaultCellStyle }));
+      if (sourceColumnPresent && cells.length === SOURCE_COLUMN + 1) cells.push(createEmptyRow()[0]);
+      return cells;
+    }));
 
     setSavingStatus("Importing...");
 
@@ -3161,11 +3188,11 @@ function App() {
         </button>
 
         <div className="sheet-title">
-          <strong>{selectedSheet?.name || "Sheet SaaS"}</strong>
+          <strong>{currentPage === "item-activity" ? "Item Activity Report" : selectedSheet?.name || "Sheet SaaS"}</strong>
           <span className={`status-pill ${connectionStatus}`}>{statusText}</span>
         </div>
 
-        {selectedSheet && (
+        {selectedSheet && currentPage !== "item-activity" && (
           <div className="excel-toolbar">
             <div className="toolbar-group toolbar-search">
               <input
@@ -3347,6 +3374,9 @@ function App() {
           <div className="drawer-section">
             <button onClick={() => { setCurrentPage("sheet"); setMenuOpen(false); }}>
               Sheets
+            </button>
+            <button onClick={() => { flushPendingCellSave(); setCurrentPage("item-activity"); setMenuOpen(false); }}>
+              Item Activity Report
             </button>
             <button onClick={() => { setCurrentPage("profile"); setMenuOpen(false); }}>
               Profile
@@ -3612,7 +3642,9 @@ function App() {
         </aside>
       )}
 
-      {currentPage === "profile" ? (
+      {currentPage === "item-activity" ? (
+        <ItemActivityReport sheets={sheets} activeSheetId={selectedSheet?._id} authFetch={authFetch} />
+      ) : currentPage === "profile" ? (
         <main className="settings-page">
           <section className="settings-panel">
             <h2>Profile</h2>
@@ -3875,7 +3907,20 @@ function App() {
                             openCellContextMenu(e, rowIndex, colIndex);
                           }}
                         >
-                          {dropdownOptions ? (
+                          {colIndex === SOURCE_COLUMN || colIndex === SECTOR_COLUMN ? (
+                            <select
+                              aria-label={`${colName(colIndex)} row ${rowIndex + 1}`}
+                              title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : undefined}
+                              disabled={!cellCanEdit}
+                              value={dropdownOptions.includes(normalizedCell.value) ? normalizedCell.value : ""}
+                              style={{ ...normalizedCell.style, width: "100%", height: rowHeight }}
+                              onFocus={() => setSelectedCell({ rowIndex, colIndex })}
+                              onChange={(event) => updateCell(rowIndex, colIndex, event.target.value)}
+                            >
+                              <option value="">—</option>
+                              {dropdownOptions.map((option) => <option key={option}>{option}</option>)}
+                            </select>
+                          ) : dropdownOptions ? (
                             <>
                               <input
                                 list={isSelected ? `options-${rowIndex}-${colIndex}` : undefined}
@@ -3908,7 +3953,7 @@ function App() {
                               <textarea
                                 className={isCodeColumn ? "code-cell-editor" : undefined}
                                 wrap={isCodeColumn ? "off" : undefined}
-                                title={isCodeColumn ? String(normalizedCell.value ?? "") : undefined}
+                                title={isCodeColumn ? String(normalizedCell.value ?? "") : colIndex === OFFER_COLUMN && !cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : undefined}
                                 value={normalizedCell.value}
                                 readOnly={!cellCanEdit || (colIndex === 1 && rowIndex > 0)}
                                 style={{

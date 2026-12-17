@@ -14,6 +14,9 @@ const DEFAULT_COLUMN_WIDTHS = {
   12: 150,
   13: 92,
   14: 220,
+  15: 125,
+  16: 190,
+  17: 125,
 };
 
 const DEFAULT_SHEET_ROWS = 5000;

@@ -898,6 +898,51 @@ select:focus {
   color: #075985;
 }
 
+.settings-panel.item-activity-report {
+  width: min(100%, 1440px);
+  max-width: 100%;
+}
+
+.item-activity-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.item-activity-filters label {
+  display: grid;
+  gap: 4px;
+}
+
+.item-activity-filters :is(input, select) {
+  min-height: 36px;
+}
+
+.item-activity-results {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.item-activity-results table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.item-activity-results :is(th, td) {
+  padding: 8px 10px;
+  border: 1px solid #dbeafe;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.item-activity-results th {
+  position: sticky;
+  top: 0;
+  background: #e0f2fe;
+  color: #0c4a6e;
+}
+
 .settings-panel label {
   font-size: 13px;
   font-weight: 700;
