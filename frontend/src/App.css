@@ -1271,12 +1271,15 @@ select:focus {
 }
 
 .sheet-table-full td textarea.code-cell-editor {
-  overflow-x: auto;
-  overflow-y: hidden;
-  white-space: pre;
-  overflow-wrap: normal;
+  word-break: break-all;
   direction: ltr;
-  text-overflow: clip;
+}
+
+@supports (field-sizing: content) {
+  .sheet-table-full td textarea.code-cell-editor {
+    field-sizing: content;
+    height: auto;
+  }
 }
 
 .sheet-table-full td select {
@@ -1284,10 +1287,14 @@ select:focus {
 }
 
 .sheet-table-full td input:disabled,
-.sheet-table-full td select:disabled,
 .sheet-table-full td textarea:disabled {
   background: #f8fafc !important;
   color: #64748b !important;
+}
+
+.sheet-table-full td select:disabled {
+  color: #475569 !important;
+  cursor: not-allowed;
 }
 
 .sheet-table-full td input:focus,

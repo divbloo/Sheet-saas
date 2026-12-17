@@ -333,7 +333,8 @@ function App() {
     const manualHeight = selectedSheet?.meta?.rowHeights?.[rowIndex] || DEFAULT_ROW_HEIGHT;
     const autoHeight = Math.max(
       estimateAutoFitCellHeight(row?.[0], 0),
-      estimateAutoFitCellHeight(row?.[1], 1)
+      estimateAutoFitCellHeight(row?.[1], 1),
+      estimateAutoFitCellHeight(row?.[TAX_ITEM_CODE_COLUMN_INDEX], TAX_ITEM_CODE_COLUMN_INDEX)
     );
 
     return Math.max(manualHeight, autoHeight);
@@ -3867,13 +3868,20 @@ function App() {
                       const isSelected =
                         selectedCell?.rowIndex === rowIndex && selectedCell?.colIndex === colIndex;
                       const isInSelectedRange = isCellInSelectedRange(rowIndex, colIndex);
-                      const isCodeColumn = colIndex === 12;
+                      const isCodeColumn = colIndex === TAX_ITEM_CODE_COLUMN_INDEX;
                       const cellCanEdit = canEditCell(rowIndex, colIndex);
                       const isDescriptionCell = colIndex === DESCRIPTION_BUILDER_COLUMN_INDEX;
                       const showDescriptionBuilderTrigger =
                         isDescriptionCell && !String(normalizedCell.value || normalizedCell.formula || "").trim();
 
                       const dropdownOptions = getDropdownOptions(rowIndex, colIndex);
+                      const dropdownStyle = dropdownOptions && {
+                        ...normalizedCell.style,
+                        width: "100%",
+                        minHeight: rowHeight,
+                        height: rowHeight,
+                        backgroundColor: getCellBackground(normalizedCell.style, rowIndex),
+                      };
 
                       return (
                         <td
@@ -3913,7 +3921,7 @@ function App() {
                               title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : undefined}
                               disabled={!cellCanEdit}
                               value={dropdownOptions.includes(normalizedCell.value) ? normalizedCell.value : ""}
-                              style={{ ...normalizedCell.style, width: "100%", height: rowHeight }}
+                              style={dropdownStyle}
                               onFocus={() => setSelectedCell({ rowIndex, colIndex })}
                               onChange={(event) => updateCell(rowIndex, colIndex, event.target.value)}
                             >
@@ -3926,13 +3934,7 @@ function App() {
                                 list={isSelected ? `options-${rowIndex}-${colIndex}` : undefined}
                                 value={normalizedCell.value}
                                 readOnly={!cellCanEdit}
-                                style={{
-                                  ...normalizedCell.style,
-                                  width: "100%",
-                                  minHeight: rowHeight,
-                                  height: rowHeight,
-                                  backgroundColor: getCellBackground(normalizedCell.style, rowIndex),
-                                }}
+                                style={dropdownStyle}
                                 onFocus={() => setSelectedCell({ rowIndex, colIndex })}
                                 onContextMenu={(e) => {
                                   openCellContextMenu(e, rowIndex, colIndex);
@@ -3952,7 +3954,6 @@ function App() {
                             <div className={isDescriptionCell ? "description-builder-cell" : ""}>
                               <textarea
                                 className={isCodeColumn ? "code-cell-editor" : undefined}
-                                wrap={isCodeColumn ? "off" : undefined}
                                 title={isCodeColumn ? String(normalizedCell.value ?? "") : colIndex === OFFER_COLUMN && !cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : undefined}
                                 value={normalizedCell.value}
                                 readOnly={!cellCanEdit || (colIndex === 1 && rowIndex > 0)}
@@ -3960,12 +3961,8 @@ function App() {
                                   ...normalizedCell.style,
                                   width: "100%",
                                   minHeight: rowHeight,
-                                  height: rowHeight,
-                                  lineHeight: `${
-                                    isCodeColumn
-                                      ? Math.max(getTextLineHeight(normalizedCell.style), rowHeight - CELL_VERTICAL_PADDING)
-                                      : getTextLineHeight(normalizedCell.style)
-                                  }px`,
+                                  height: isCodeColumn ? undefined : rowHeight,
+                                  lineHeight: `${getTextLineHeight(normalizedCell.style)}px`,
                                   backgroundColor:
                                     colIndex === 1 && rowIndex > 0
                                       ? "#f8fafc"
