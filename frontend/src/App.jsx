@@ -3889,12 +3889,14 @@ function App() {
                           rowSpan={mergeInfo ? mergeInfo.rowEnd - mergeInfo.rowStart + 1 : 1}
                           colSpan={mergeInfo ? mergeInfo.colEnd - mergeInfo.colStart + 1 : 1}
                           className={[
+                            isCodeColumn ? "code-sheet-cell" : "",
                             isInSelectedRange ? "selected-range-cell" : "",
                             isSelected ? "selected-cell" : "",
                             !cellCanEdit && colIndex <= ROW_LOCK_LAST_COLUMN_INDEX
                               ? "locked-sheet-cell"
                               : "",
                           ].filter(Boolean).join(" ")}
+                          style={isCodeColumn ? { backgroundColor: getCellBackground(normalizedCell.style, rowIndex) } : undefined}
                           title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : ""}
                           onMouseDown={() => {
                             setSelectedCell({ rowIndex, colIndex });
@@ -3960,7 +3962,8 @@ function App() {
                                 style={{
                                   ...normalizedCell.style,
                                   width: "100%",
-                                  minHeight: rowHeight,
+                                  minHeight: isCodeColumn ? undefined : rowHeight,
+                                  "--code-content-height": isCodeColumn ? `${estimateAutoFitCellHeight(cell, colIndex)}px` : undefined,
                                   height: isCodeColumn ? undefined : rowHeight,
                                   lineHeight: `${getTextLineHeight(normalizedCell.style)}px`,
                                   backgroundColor:
