@@ -3913,7 +3913,7 @@ function App() {
                       const isSelected =
                         selectedCell?.rowIndex === rowIndex && selectedCell?.colIndex === colIndex;
                       const isInSelectedRange = isCellInSelectedRange(rowIndex, colIndex);
-                      const isCodeColumn = colIndex === TAX_ITEM_CODE_COLUMN_INDEX;
+                      const isCenteredColumn = colIndex === TAX_ITEM_CODE_COLUMN_INDEX || colIndex === OFFER_COLUMN;
                       const cellCanEdit = canEditCell(rowIndex, colIndex);
                       const isDescriptionCell = colIndex === DESCRIPTION_BUILDER_COLUMN_INDEX;
                       const showDescriptionBuilderTrigger =
@@ -3934,14 +3934,14 @@ function App() {
                           rowSpan={mergeInfo ? mergeInfo.rowEnd - mergeInfo.rowStart + 1 : 1}
                           colSpan={mergeInfo ? mergeInfo.colEnd - mergeInfo.colStart + 1 : 1}
                           className={[
-                            isCodeColumn ? "code-sheet-cell" : "",
+                            isCenteredColumn ? "centered-sheet-cell" : "",
                             isInSelectedRange ? "selected-range-cell" : "",
                             isSelected ? "selected-cell" : "",
                             !cellCanEdit && isRowProtectedColumn(colIndex)
                               ? "locked-sheet-cell"
                               : "",
                           ].filter(Boolean).join(" ")}
-                          style={isCodeColumn ? { backgroundColor: getCellBackground(normalizedCell.style, rowIndex) } : undefined}
+                          style={isCenteredColumn ? { backgroundColor: getCellBackground(normalizedCell.style, rowIndex) } : undefined}
                           title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : ""}
                           onMouseDown={() => {
                             setSelectedCell({ rowIndex, colIndex });
@@ -4001,16 +4001,16 @@ function App() {
                           ) : (
                             <div className={isDescriptionCell ? "description-builder-cell" : ""}>
                               <textarea
-                                className={isCodeColumn ? "code-cell-editor" : undefined}
+                                className={isCenteredColumn ? "centered-cell-editor" : undefined}
                                 title={colIndex === OFFER_COLUMN && !cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : String(normalizedCell.value ?? "")}
                                 value={normalizedCell.value}
                                 readOnly={!cellCanEdit || (colIndex === 1 && rowIndex > 0)}
                                 style={{
                                   ...normalizedCell.style,
                                   width: "100%",
-                                  minHeight: isCodeColumn ? undefined : rowHeight,
-                                  "--code-content-height": isCodeColumn ? `${estimateAutoFitCellHeight(cell, colIndex)}px` : undefined,
-                                  height: isCodeColumn ? undefined : rowHeight,
+                                  minHeight: isCenteredColumn ? undefined : rowHeight,
+                                  "--centered-content-height": isCenteredColumn ? `${estimateAutoFitCellHeight(cell, colIndex)}px` : undefined,
+                                  height: isCenteredColumn ? undefined : rowHeight,
                                   lineHeight: `${getTextLineHeight(normalizedCell.style)}px`,
                                   backgroundColor:
                                     colIndex === 1 && rowIndex > 0

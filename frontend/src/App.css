@@ -1277,18 +1277,18 @@ select:focus {
   vertical-align: top;
 }
 
-.sheet-table-full td.code-sheet-cell {
+.sheet-table-full td.centered-sheet-cell {
   vertical-align: middle;
 }
 
-.sheet-table-full td textarea.code-cell-editor {
-  min-height: var(--code-content-height, 36px);
+.sheet-table-full td textarea.centered-cell-editor {
+  min-height: var(--centered-content-height, 36px);
   word-break: break-all;
   direction: ltr;
 }
 
 @supports (field-sizing: content) {
-  .sheet-table-full td textarea.code-cell-editor {
+  .sheet-table-full td textarea.centered-cell-editor {
     field-sizing: content;
     height: auto;
     min-height: 0;
