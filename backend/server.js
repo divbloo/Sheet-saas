@@ -687,7 +687,7 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
   const existingRowsByIndex = new Map(existingRows.map((row) => [row.rowIndex, row]));
   for (const [rowIndex, rowPatches] of patchesByRow) {
     if (!rowPatches.some((patch) => patch.colIndex >= SOURCE_COLUMN || isGroupColumn(patch.colIndex))) continue;
-    const errorMessage = validateSourceEdits(normalizeRowCells(existingRowsByIndex.get(rowIndex)?.cells), rowPatches);
+    const errorMessage = validateSourceEdits(normalizeRowCells(existingRowsByIndex.get(rowIndex)?.cells), rowPatches, role);
     if (errorMessage) {
       const error = new Error(errorMessage);
       error.statusCode = 400;

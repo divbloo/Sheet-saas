@@ -1,3 +1,5 @@
+const { canBypassRowLocks } = require("./permissions");
+
 const SOURCE_COLUMN = 15;
 const OFFER_COLUMN = 16;
 const SECTOR_COLUMN = 17;
@@ -6,7 +8,7 @@ const PROJECT_SOURCE = "PROJECT";
 const SECTOR_OPTIONS = ["SCTP", "aquatics"];
 const isGroupColumn = (colIndex) => colIndex >= 2 && colIndex <= 6;
 
-function validateSourceEdits(cells, patches) {
+function validateSourceEdits(cells, patches, role) {
   const getNextValue = (colIndex) => {
     const patch = patches.findLast((entry) => entry.colIndex === colIndex);
     return patch ? patch.value ?? "" : cells[colIndex]?.value ?? "";
@@ -29,7 +31,7 @@ function validateSourceEdits(cells, patches) {
       return "Select SCTP or aquatics when the source is PROJECT";
     }
   }
-  if (patches.some((patch) => isGroupColumn(patch.colIndex) && (String(patch.value ?? "").trim() || patch.formula))) {
+  if (!canBypassRowLocks(role) && patches.some((patch) => isGroupColumn(patch.colIndex) && (String(patch.value ?? "").trim() || patch.formula))) {
     const offer = getNextValue(OFFER_COLUMN);
     const sector = getNextValue(SECTOR_COLUMN);
     const complete = CRM_SOURCES.includes(source)

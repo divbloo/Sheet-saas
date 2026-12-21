@@ -48,6 +48,16 @@ test("groups require a valid source and its matching detail before selection", (
   assert.equal(validateSourceEdits(oldRow, [{ ...group, value: "" }]), null);
 });
 
+test("only admins and owners can select groups without completing source details", () => {
+  const group = { colIndex: 2, value: "Main group" };
+  assert.equal(validateSourceEdits([], [group], "admin"), null);
+  assert.equal(validateSourceEdits([], [group], "owner"), null);
+  assert.match(validateSourceEdits([], [group], "editor"), /Source/);
+  assert.match(validateSourceEdits([], [group], "viewer"), /Source/);
+  assert.match(validateSourceEdits([], [{ colIndex: 17, value: "SCTP" }], "admin"), /when the source is PROJECT/);
+  assert.match(validateSourceEdits([], [{ colIndex: 15, value: "invalid" }], "owner"), /Select CRM A/);
+});
+
 test("the last Cairo day is included and invalid calendar dates are rejected", () => {
   const period = getReportPeriod("2026-04-24", "2026-04-24");
   assert.equal(period.start.toISOString(), "2026-04-23T22:00:00.000Z");

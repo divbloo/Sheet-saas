@@ -238,7 +238,7 @@ function App() {
     canEdit &&
     isRowLoaded(rowIndex) &&
     isSourceFieldEnabled(rowIndex, colIndex) &&
-    (!isGroupColumn(colIndex) || hasRequiredSourceDetails(rowIndex)) &&
+    (!isGroupColumn(colIndex) || canBypassRowLocks || hasRequiredSourceDetails(rowIndex)) &&
     (!isFirstConfirmationColumn(colIndex) || isFirstConfirmationEditOpen()) &&
     (
       colIndex > ROW_LOCK_LAST_COLUMN_INDEX ||
@@ -258,7 +258,7 @@ function App() {
     if (!isSourceFieldEnabled(rowIndex, colIndex)) {
       return colIndex === OFFER_COLUMN ? "Select CRM A or CRM B to edit the offer" : "Select PROJECT to edit the sector";
     }
-    if (isGroupColumn(colIndex) && !hasRequiredSourceDetails(rowIndex)) {
+    if (isGroupColumn(colIndex) && !canBypassRowLocks && !hasRequiredSourceDetails(rowIndex)) {
       return "Complete Source and Offer Line / Offer Number or Sector before selecting groups";
     }
     if (isFirstConfirmationColumn(colIndex) && !isFirstConfirmationEditOpen()) {
