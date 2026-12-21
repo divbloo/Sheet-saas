@@ -1397,7 +1397,7 @@ function App() {
     const rowEnd = Math.max(selectedRange.start.row, selectedRange.end.row);
     const bounds = getMergeColumnBounds(selectedRange.start.col, selectedRange.end.col);
     if (!bounds) {
-      showMessage("Cannot merge across reordered columns or the frozen code column");
+      showMessage("Cannot merge across reordered columns");
       return;
     }
     const { colStart, colEnd } = bounds;
@@ -3830,7 +3830,6 @@ function App() {
                   {DISPLAY_COLUMN_ORDER.map((colIndex) => (
                     <th
                       key={colIndex}
-                      className={colIndex === TAX_ITEM_CODE_COLUMN_INDEX ? "pinned-code-column" : undefined}
                       style={{
                         width: getColumnWidth(colIndex),
                         backgroundColor: rowPalette[0].backgroundColor,
@@ -3911,7 +3910,6 @@ function App() {
                           colSpan={mergeInfo ? mergeInfo.colEnd - mergeInfo.colStart + 1 : 1}
                           className={[
                             isCodeColumn ? "code-sheet-cell" : "",
-                            isCodeColumn ? "pinned-code-column" : "",
                             isInSelectedRange ? "selected-range-cell" : "",
                             isSelected ? "selected-cell" : "",
                             !cellCanEdit && colIndex <= ROW_LOCK_LAST_COLUMN_INDEX
