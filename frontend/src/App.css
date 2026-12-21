@@ -1105,7 +1105,7 @@ select:focus {
   border-collapse: collapse;
   table-layout: fixed;
   width: max-content;
-  min-width: 100%;
+  min-width: 0;
 }
 
 .corner-col {
@@ -1131,6 +1131,13 @@ select:focus {
 
 .sheet-table-full thead th {
   top: 0;
+}
+
+.sheet-table-full thead th:not(.corner-cell) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  padding: 4px 3px;
 }
 
 .sheet-table-full tbody th {
@@ -1290,6 +1297,7 @@ select:focus {
 
 .sheet-table-full td select {
   cursor: pointer;
+  padding-inline: 3px;
 }
 
 .sheet-table-full td input:disabled,

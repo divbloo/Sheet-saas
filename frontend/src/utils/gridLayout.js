@@ -3,6 +3,32 @@ export const DISPLAY_COLUMN_ORDER = Object.freeze([
   0, 1, 15, 16, 17, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
 ]);
 
+// Compact widths in storage order; keep both identifiers at their fixed widths.
+const MIN_WIDTHS_THROUGH_CODE = {
+  0: 100, 1: 110, 2: 70, 3: 70, 4: 74, 5: 70, 6: 70,
+  7: 50, 8: 44, 9: 44, 10: 62, 11: 64, 12: 120,
+  15: 84, 16: 100, 17: 82,
+};
+
+export const fitColumnsThroughCode = (preferredWidths, viewportWidth) => {
+  const widths = [...preferredWidths];
+  if (viewportWidth <= 0) return widths;
+
+  const columns = DISPLAY_COLUMN_ORDER.slice(0, DISPLAY_COLUMN_ORDER.indexOf(12) + 1);
+  const minimums = columns.map((column) => Math.min(widths[column], MIN_WIDTHS_THROUGH_CODE[column]));
+  const minimumTotal = getSheetTableWidth(minimums);
+  const preferredTotal = getSheetTableWidth(columns.map((column) => widths[column]));
+  // Leave a few pixels for the table borders at fractional zoom levels.
+  const budget = Math.max(minimumTotal, Math.floor(viewportWidth) - 3);
+  if (preferredTotal <= budget) return widths;
+
+  const fraction = (budget - minimumTotal) / (preferredTotal - minimumTotal);
+  columns.forEach((column, index) => {
+    widths[column] = minimums[index] + Math.floor((widths[column] - minimums[index]) * fraction);
+  });
+  return widths;
+};
+
 export const getDisplayColumnRange = (first, last) => {
   const start = DISPLAY_COLUMN_ORDER.indexOf(first);
   const end = DISPLAY_COLUMN_ORDER.indexOf(last);

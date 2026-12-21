@@ -48,6 +48,7 @@ import {
 } from "./utils/spreadsheetData";
 import {
   DISPLAY_COLUMN_ORDER,
+  fitColumnsThroughCode,
   getCellClipboardText,
   getDisplayColumnRange,
   getMergeColumnBounds,
@@ -132,6 +133,7 @@ function App() {
   const [pendingCodeCursor, setPendingCodeCursor] = useState(null);
   const [rowsLoading, setRowsLoading] = useState(false);
   const [gridScrollTop, setGridScrollTop] = useState(0);
+  const [gridWidth, setGridWidth] = useState(() => Math.max(0, window.innerWidth - 17));
   const [role, setRole] = useState(null);
 
   const [workspaces, setWorkspaces] = useState([]);
@@ -350,6 +352,8 @@ function App() {
     const autoHeight = Math.max(
       estimateAutoFitCellHeight(row?.[0], 0),
       estimateAutoFitCellHeight(row?.[1], 1),
+      estimateAutoFitCellHeight(row?.[10], 10),
+      estimateAutoFitCellHeight(row?.[OFFER_COLUMN], OFFER_COLUMN),
       estimateAutoFitCellHeight(row?.[TAX_ITEM_CODE_COLUMN_INDEX], TAX_ITEM_CODE_COLUMN_INDEX)
     );
 
@@ -739,7 +743,10 @@ function App() {
     }
 
     window.requestAnimationFrame(() => {
-      if (gridRef.current) gridRef.current.scrollTop = initialScrollTop;
+      if (gridRef.current) {
+        gridRef.current.scrollLeft = 0;
+        gridRef.current.scrollTop = initialScrollTop;
+      }
       window.requestAnimationFrame(() => {
         const elapsedMs = getPerformanceTimestamp() - openStartedAt;
         const renderedCellCount = gridRef.current?.querySelectorAll("td").length || 0;
@@ -935,8 +942,9 @@ function App() {
   };
 
   const visibleSheetRows = selectedSheet?.data?.slice(0, AUTO_FIT_SAMPLE_ROWS) || [];
-  const autoColumnWidths = Array.from({ length: COLS }, (_, colIndex) =>
-    getAutoColumnWidth(colIndex, visibleSheetRows)
+  const autoColumnWidths = fitColumnsThroughCode(
+    Array.from({ length: COLS }, (_, colIndex) => getAutoColumnWidth(colIndex, visibleSheetRows)),
+    gridWidth
   );
 
   const validateErpOption = (rowIndex, colIndex, options) => {
@@ -2808,6 +2816,23 @@ function App() {
   const bottomSpacerHeight = Math.max(0, visibleRows - virtualRowEnd) * DEFAULT_ROW_HEIGHT;
 
   useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return undefined;
+    const updateWidth = () => {
+      if (grid.clientWidth > 0) setGridWidth(grid.clientWidth);
+    };
+    const frame = window.requestAnimationFrame(updateWidth);
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(updateWidth) : null;
+    observer?.observe(grid);
+    window.addEventListener("resize", updateWidth);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateWidth);
+    };
+  }, [selectedSheet?._id, currentPage, token]);
+
+  useEffect(() => {
     if (!selectedSheet?._id || virtualRowEnd <= virtualRowStart) return undefined;
 
     const timer = window.setTimeout(() => {
@@ -3940,7 +3965,7 @@ function App() {
                           {colIndex === SOURCE_COLUMN || colIndex === SECTOR_COLUMN ? (
                             <select
                               aria-label={`${colName(colIndex)} row ${rowIndex + 1}`}
-                              title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : undefined}
+                              title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : String(normalizedCell.value ?? "")}
                               disabled={!cellCanEdit}
                               value={dropdownOptions.includes(normalizedCell.value) ? normalizedCell.value : ""}
                               style={dropdownStyle}
@@ -3955,6 +3980,7 @@ function App() {
                               <input
                                 list={isSelected ? `options-${rowIndex}-${colIndex}` : undefined}
                                 value={normalizedCell.value}
+                                title={!cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : String(normalizedCell.value ?? "")}
                                 readOnly={!cellCanEdit}
                                 style={dropdownStyle}
                                 onFocus={() => setSelectedCell({ rowIndex, colIndex })}
@@ -3976,7 +4002,7 @@ function App() {
                             <div className={isDescriptionCell ? "description-builder-cell" : ""}>
                               <textarea
                                 className={isCodeColumn ? "code-cell-editor" : undefined}
-                                title={isCodeColumn ? String(normalizedCell.value ?? "") : colIndex === OFFER_COLUMN && !cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : undefined}
+                                title={colIndex === OFFER_COLUMN && !cellCanEdit ? getCellLockMessage(rowIndex, colIndex) : String(normalizedCell.value ?? "")}
                                 value={normalizedCell.value}
                                 readOnly={!cellCanEdit || (colIndex === 1 && rowIndex > 0)}
                                 style={{

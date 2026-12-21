@@ -36,7 +36,7 @@ export const DEFAULT_COLUMN_WIDTHS = {
   13: 92,
   14: 220,
   15: 125,
-  16: 190,
+  16: 100,
   17: 125,
 };
 export const AUTO_COLUMN_LIMITS = {
@@ -56,7 +56,7 @@ export const AUTO_COLUMN_LIMITS = {
   13: { min: 72, max: 110 },
   14: { min: 150, max: 260 },
   15: { min: 115, max: 165 },
-  16: { min: 170, max: 260 },
+  16: { min: DEFAULT_COLUMN_WIDTHS[16], max: DEFAULT_COLUMN_WIDTHS[16] },
   17: { min: 115, max: 165 },
 };
 
