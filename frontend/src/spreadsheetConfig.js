@@ -123,8 +123,13 @@ export const OFFER_COLUMN = 16;
 export const SECTOR_COLUMN = 17;
 export const CRM_SOURCES = ["CRM A", "CRM B"];
 export const PROJECT_SOURCE = "PROJECT";
-export const SECTOR_OPTIONS = ["SCTP", "aquatics"];
+export const SECTOR_OPTIONS = ["STP", "aquatics"];
 export const ROW_LOCK_LAST_COLUMN_INDEX = 10;
+export const isRowProtectedColumn = (colIndex) => (
+  (colIndex >= 0 && colIndex <= ROW_LOCK_LAST_COLUMN_INDEX) ||
+  (colIndex >= SOURCE_COLUMN && colIndex <= SECTOR_COLUMN)
+);
+export const normalizeSectorValue = (value) => value === "SCTP" ? "STP" : value;
 export const FIRST_CONFIRMATION_COLUMN_INDEX = 11;
 export const CAIRO_TIMEZONE = "Africa/Cairo";
 export const FIRST_CONFIRMATION_EDIT_START_MINUTE = 8 * 60;

@@ -24,7 +24,6 @@ import {
   OFFER_COLUMN,
   PROJECT_SOURCE,
   ROW_LOAD_STEP,
-  ROW_LOCK_LAST_COLUMN_INDEX,
   SECTOR_COLUMN,
   SECTOR_OPTIONS,
   SOURCE_COLUMN,
@@ -32,6 +31,7 @@ import {
   VIRTUAL_ROW_WINDOW,
   clamp,
   defaultCellStyle,
+  isRowProtectedColumn,
   normalizeRowTotal,
   rowPalette,
 } from "./spreadsheetConfig";
@@ -241,7 +241,7 @@ function App() {
     (!isGroupColumn(colIndex) || canBypassRowLocks || hasRequiredSourceDetails(rowIndex)) &&
     (!isFirstConfirmationColumn(colIndex) || isFirstConfirmationEditOpen()) &&
     (
-      colIndex > ROW_LOCK_LAST_COLUMN_INDEX ||
+      !isRowProtectedColumn(colIndex) ||
       canEditProtectedRow(rowIndex)
     )
   );
@@ -3937,7 +3937,7 @@ function App() {
                             isCodeColumn ? "code-sheet-cell" : "",
                             isInSelectedRange ? "selected-range-cell" : "",
                             isSelected ? "selected-cell" : "",
-                            !cellCanEdit && colIndex <= ROW_LOCK_LAST_COLUMN_INDEX
+                            !cellCanEdit && isRowProtectedColumn(colIndex)
                               ? "locked-sheet-cell"
                               : "",
                           ].filter(Boolean).join(" ")}

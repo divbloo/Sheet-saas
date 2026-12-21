@@ -8,6 +8,8 @@ const {
   compactRowCells,
   compactStoredRowCells,
   normalizeRowCells,
+  isRowProtectedColumn,
+  rowHasProtectedContent,
   rowHasStoredData,
   rowNeedsCode,
 } = require("../utils/sheetRows");
@@ -70,6 +72,35 @@ test("rowHasStoredData ignores default empty cells but keeps custom styles", () 
   assert.equal(rowHasStoredData([]), false);
   assert.equal(rowHasStoredData([{ value: "Item" }]), true);
   assert.equal(rowHasStoredData([{ style: { backgroundColor: "#ff0000" } }]), true);
+});
+
+test("row ownership protects the source fields as well as the original protected columns", () => {
+  assert.deepEqual(Array.from({ length: DEFAULT_SHEET_COLS }, (_, index) => index).filter(isRowProtectedColumn), [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17,
+  ]);
+  const sourceOnly = Array(DEFAULT_SHEET_COLS).fill("");
+  sourceOnly[15] = "CRM A";
+  assert.equal(rowHasProtectedContent(sourceOnly), true);
+  sourceOnly[15] = "";
+  sourceOnly[16] = "00055";
+  assert.equal(rowHasProtectedContent(sourceOnly), true);
+  sourceOnly[16] = "";
+  sourceOnly[17] = "STP";
+  assert.equal(rowHasProtectedContent(sourceOnly), true);
+  sourceOnly[17] = "";
+  sourceOnly[12] = "CODE";
+  assert.equal(rowHasProtectedContent(sourceOnly), false);
+});
+
+test("legacy SCTP is normalized only in the sector column and new storage uses STP", () => {
+  const row = Array(DEFAULT_SHEET_COLS).fill("");
+  row[0] = "SCTP";
+  row[17] = { value: "SCTP", style: { fontWeight: "bold" } };
+  const normalized = normalizeRowCells(row);
+  assert.equal(normalized[0].value, "SCTP");
+  assert.equal(normalized[17].value, "STP");
+  assert.equal(normalized[17].style.fontWeight, "bold");
+  assert.equal(compactStoredRowCells(row)[17].value, "STP");
 });
 
 test("rowNeedsCode only flags confirmed rows without an item code", () => {

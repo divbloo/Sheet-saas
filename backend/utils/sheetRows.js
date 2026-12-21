@@ -3,8 +3,15 @@ const LEGACY_ROW_WIDTH = 16;
 const LEGACY_PACKAGE_COLUMN_INDEX = 8;
 const {
   FIRST_CONFIRMATION_COLUMN_INDEX,
+  ROW_LOCK_LAST_COLUMN_INDEX,
   TAX_ITEM_CODE_COLUMN_INDEX,
 } = require("../config/sheetConstants");
+const { SOURCE_COLUMN, SECTOR_COLUMN, normalizeSectorValue } = require("./sourceColumns");
+
+const isRowProtectedColumn = (colIndex) => (
+  (colIndex >= 0 && colIndex <= ROW_LOCK_LAST_COLUMN_INDEX) ||
+  (colIndex >= SOURCE_COLUMN && colIndex <= SECTOR_COLUMN)
+);
 
 const defaultCellStyle = {
   fontWeight: "normal",
@@ -34,7 +41,7 @@ const normalizeRowCells = (cells = []) => {
 
     if (cell && typeof cell === "object") {
       return {
-        value: cell.value ?? "",
+        value: colIndex === SECTOR_COLUMN ? normalizeSectorValue(cell.value ?? "") : cell.value ?? "",
         formula: cell.formula || "",
         style: {
           ...defaultCellStyle,
@@ -43,9 +50,13 @@ const normalizeRowCells = (cells = []) => {
       };
     }
 
-    return createCell(cell || "");
+    return createCell(colIndex === SECTOR_COLUMN ? normalizeSectorValue(cell || "") : cell || "");
   });
 };
+
+const rowHasProtectedContent = (cells = []) => normalizeRowCells(cells).some((cell, colIndex) => (
+  isRowProtectedColumn(colIndex) && (String(cell.value ?? "").trim() !== "" || String(cell.formula || "").trim() !== "")
+));
 
 const compactRowCells = (cells = []) => {
   const compactCells = normalizeRowCells(cells).map((cell) => {
@@ -179,6 +190,8 @@ module.exports = {
   defaultCellStyle,
   createCell,
   normalizeRowCells,
+  isRowProtectedColumn,
+  rowHasProtectedContent,
   compactRowCells,
   compactStoredRowCells,
   buildRowSearchText,

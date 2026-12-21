@@ -35,7 +35,6 @@ const {
   DEFAULT_SHEET_ROWS,
   FIRST_CONFIRMATION_COLUMN_INDEX,
   MAX_ROW_PAGE_SIZE,
-  ROW_LOCK_LAST_COLUMN_INDEX,
   TAX_DETAILED_GROUP_COLUMN_INDEX,
   TAX_ITEM_CODE_COLUMN_INDEX,
   TAX_ITEM_NAME_COLUMN_INDEX,
@@ -65,13 +64,15 @@ const {
   compactRowCells,
   compactStoredRowCells,
   defaultCellStyle,
+  isRowProtectedColumn,
   normalizeRowCells,
+  rowHasProtectedContent,
   rowHasStoredData,
   rowNeedsCode,
 } = require("./utils/sheetRows");
 const { createERPTemplateData } = require("./utils/erpTemplates");
 const { ACTIVITY_COLUMNS, ACTIVITY_RESET_ADDRESS, getReportPeriod, buildActivityRows } = require("./utils/itemActivity");
-const { SOURCE_COLUMN, isGroupColumn, validateSourceEdits } = require("./utils/sourceColumns");
+const { SOURCE_COLUMN, SECTOR_COLUMN, isGroupColumn, normalizeSectorValue, validateSourceEdits } = require("./utils/sourceColumns");
 const { createSheetPresence } = require("./utils/sheetPresence");
 const { auth } = require("./utils/userHelpers");
 const {
@@ -238,10 +239,6 @@ const runWithOptionalTransaction = async (operation) => {
 };
 
 const rowHasContent = (row = []) => normalizeRowCells(row)
-  .some((cell) => String(cell.value ?? "").trim() || String(cell.formula || "").trim());
-
-const rowHasProtectedContent = (row = []) => normalizeRowCells(row)
-  .slice(0, ROW_LOCK_LAST_COLUMN_INDEX + 1)
   .some((cell) => String(cell.value ?? "").trim() || String(cell.formula || "").trim());
 
 const sanitizeSheetMeta = (meta = {}) => {
@@ -635,6 +632,7 @@ const ensureRowEditAccess = async (sheet, user, role, rowIndex) => {
     );
 
     row = claimedRow || await ensureSheetRow(sheet._id, rowIndex);
+    if (claimedRow) row.cells = normalizeRowCells(row.cells);
 
     if (
       row.ownerId?.toString() !== user.id.toString() &&
@@ -695,7 +693,7 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
     }
   }
   const protectedRowIndexes = rowIndexes.filter((rowIndex) => (
-    patchesByRow.get(rowIndex).some((patch) => patch.colIndex <= ROW_LOCK_LAST_COLUMN_INDEX)
+    patchesByRow.get(rowIndex).some((patch) => isRowProtectedColumn(patch.colIndex))
   ));
 
   for (const rowIndex of protectedRowIndexes) {
@@ -795,7 +793,7 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
 
   for (const [rowIndex, rowPatches] of patchesByRow.entries()) {
     const editsProtectedColumns = rowPatches.some(
-      (patch) => patch.colIndex <= ROW_LOCK_LAST_COLUMN_INDEX
+      (patch) => isRowProtectedColumn(patch.colIndex)
     );
     const row = rowsByIndex.get(rowIndex);
     if (!row) {
@@ -902,9 +900,12 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
 };
 
 const applyCellPatchesForUser = async ({ sheet, user, rowIndex, colIndex, value, formula, patches }) => {
-  const normalizedPatches = Array.isArray(patches) && patches.length > 0
+  const incomingPatches = Array.isArray(patches) && patches.length > 0
     ? patches.slice(0, 50)
     : [{ rowIndex, colIndex, value, formula }];
+  const normalizedPatches = incomingPatches.map((patch) => Number(patch.colIndex) === SECTOR_COLUMN
+    ? { ...patch, value: normalizeSectorValue(patch.value) }
+    : patch);
   const role = getUserRole(sheet, user.id);
 
   await migrateSheetRowsIfNeeded(sheet);
@@ -1216,7 +1217,9 @@ app.get("/sheet/:id/search", auth, async (req, res) => {
     scheduleSheetRowsSearchBackfill(sheet._id);
 
     const queryTokens = query.length >= 2 ? buildSearchQueryTokens(query).slice(0, 20) : [];
-    const rowFilter = queryTokens.length > 0
+    const rowFilter = query === "stp"
+      ? { sheetId: sheet._id, searchTokens: { $in: ["stp", "sctp"] } }
+      : queryTokens.length > 0
       ? { sheetId: sheet._id, searchTokens: { $all: queryTokens } }
       : { sheetId: sheet._id, searchText: { $regex: escapeRegex(query), $options: "i" } };
 
@@ -1230,7 +1233,8 @@ app.get("/sheet/:id/search", auth, async (req, res) => {
     for (const row of rowDocs) {
       for (let colIndex = 0; colIndex < DEFAULT_SHEET_COLS; colIndex += 1) {
         const cell = row.cells?.[colIndex] || {};
-        const text = `${cell.value ?? ""} ${cell.formula || ""}`.toLowerCase();
+        const value = colIndex === SECTOR_COLUMN ? normalizeSectorValue(cell.value ?? "") : cell.value ?? "";
+        const text = `${value} ${cell.formula || ""}`.toLowerCase();
 
         if (text.includes(query)) {
           matches.push({ rowIndex: row.rowIndex, colIndex });
@@ -1675,7 +1679,7 @@ app.patch("/sheet/:id/cell-style", auth, async (req, res) => {
     }
 
     await migrateSheetRowsIfNeeded(sheet);
-    const row = Number(colIndex) <= ROW_LOCK_LAST_COLUMN_INDEX
+    const row = isRowProtectedColumn(Number(colIndex))
       ? await ensureRowEditAccess(sheet, req.user, role, Number(rowIndex))
       : await ensureSheetRow(sheet._id, Number(rowIndex));
     const cell = row.cells[Number(colIndex)] || createCell("");
@@ -2308,7 +2312,7 @@ io.on("connection", (socket) => {
       }
 
       await migrateSheetRowsIfNeeded(sheet);
-      const row = Number(colIndex) <= ROW_LOCK_LAST_COLUMN_INDEX
+      const row = isRowProtectedColumn(Number(colIndex))
         ? await ensureRowEditAccess(sheet, socket.user, role, Number(rowIndex))
         : await ensureSheetRow(sheet._id, Number(rowIndex));
       const cell = row.cells[Number(colIndex)] || createCell("");

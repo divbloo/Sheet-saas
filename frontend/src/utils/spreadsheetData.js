@@ -5,9 +5,11 @@ import {
   COLUMN_WIDTH_PADDING,
   LEGACY_PACKAGE_COLUMN_INDEX,
   MIN_SHEET_ROWS,
+  SECTOR_COLUMN,
   defaultCellStyle,
   defaultMeta,
   erpArabicHeaders,
+  normalizeSectorValue,
   visibleErpHeaders,
 } from "../spreadsheetConfig";
 
@@ -52,9 +54,11 @@ export const normalizeData = (data = [], minRows = MIN_SHEET_ROWS) => {
         ? row.filter((_, index) => index !== LEGACY_PACKAGE_COLUMN_INDEX)
         : row;
 
-    return Array.from({ length: COLS }, (_, colIndex) =>
-      normalizeCell(sourceRow[colIndex] || "")
-    );
+    return Array.from({ length: COLS }, (_, colIndex) => {
+      const cell = normalizeCell(sourceRow[colIndex] || "");
+      if (colIndex === SECTOR_COLUMN) cell.value = normalizeSectorValue(cell.value);
+      return cell;
+    });
   });
 };
 

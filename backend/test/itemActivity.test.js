@@ -15,7 +15,7 @@ test("source restricts edits to the matching field and accepts literal offer tex
   assert.match(validateSourceEdits([], [...crm, location]), /when the source is PROJECT/);
   assert.match(validateSourceEdits([], [...project, offer]), /when the source is CRM/);
   assert.match(validateSourceEdits([], [offer]), /when the source is CRM/);
-  assert.match(validateSourceEdits([], [...project, { ...location, value: "Other" }]), /SCTP or aquatics/);
+  assert.match(validateSourceEdits([], [...project, { ...location, value: "Other" }]), /STP or aquatics/);
 });
 
 test("Source alone survives compact storage without shifting existing columns", () => {
@@ -34,7 +34,7 @@ test("groups require a valid source and its matching detail before selection", (
   const crm = { colIndex: 15, value: "CRM A" };
   const project = { colIndex: 15, value: "PROJECT" };
   const offer = { colIndex: 16, value: "0003" };
-  const sector = { colIndex: 17, value: "SCTP" };
+  const sector = { colIndex: 17, value: "STP" };
   assert.match(validateSourceEdits([], [group]), /Source/);
   assert.match(validateSourceEdits([], [group, crm]), /Source/);
   assert.match(validateSourceEdits([], [group, crm, { ...offer, value: "  " }]), /Source/);
@@ -56,6 +56,18 @@ test("only admins and owners can select groups without completing source details
   assert.match(validateSourceEdits([], [group], "viewer"), /Source/);
   assert.match(validateSourceEdits([], [{ colIndex: 17, value: "SCTP" }], "admin"), /when the source is PROJECT/);
   assert.match(validateSourceEdits([], [{ colIndex: 15, value: "invalid" }], "owner"), /Select CRM A/);
+});
+
+test("legacy SCTP and STP both satisfy the project prerequisite while reports show STP", () => {
+  const project = { colIndex: 15, value: "PROJECT" };
+  const group = { colIndex: 2, value: "Main group" };
+  assert.equal(validateSourceEdits([], [project, { colIndex: 17, value: "STP" }, group], "editor"), null);
+  assert.equal(validateSourceEdits([], [project, { colIndex: 17, value: "SCTP" }, group], "editor"), null);
+  const now = new Date("2026-04-23T10:00Z");
+  const changes = [project, { colIndex: 17, value: "SCTP" }, { colIndex: 0, value: "Item" }].map(({ colIndex, value }) => ({
+    rowIndex: 1, colIndex, newValue: value, createdAt: now,
+  }));
+  assert.equal(buildActivityRows(changes, now)[0].sector, "STP");
 });
 
 test("the last Cairo day is included and invalid calendar dates are rejected", () => {

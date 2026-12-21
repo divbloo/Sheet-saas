@@ -4,7 +4,7 @@ const {
   TAX_ITEM_CODE_COLUMN_INDEX,
   TAX_ITEM_NAME_COLUMN_INDEX,
 } = require("../config/sheetConstants");
-const { SOURCE_COLUMN, OFFER_COLUMN, SECTOR_COLUMN, CRM_SOURCES, PROJECT_SOURCE } = require("./sourceColumns");
+const { SOURCE_COLUMN, OFFER_COLUMN, SECTOR_COLUMN, CRM_SOURCES, PROJECT_SOURCE, normalizeSectorValue } = require("./sourceColumns");
 
 const fields = {
   [TAX_ITEM_NAME_COLUMN_INDEX]: "item",
@@ -66,7 +66,7 @@ const buildActivityRows = (changes, start) => {
       ...row,
       source,
       offer: CRM_SOURCES.includes(source) ? String(row.offer?.newValue ?? "") : "",
-      sector: source === PROJECT_SOURCE ? String(row.sector?.newValue ?? "") : "",
+      sector: source === PROJECT_SOURCE ? normalizeSectorValue(String(row.sector?.newValue ?? "")) : "",
     };
   });
 };
