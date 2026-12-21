@@ -4,10 +4,14 @@ const SECTOR_COLUMN = 17;
 const CRM_SOURCES = ["CRM A", "CRM B"];
 const PROJECT_SOURCE = "PROJECT";
 const SECTOR_OPTIONS = ["SCTP", "aquatics"];
+const isGroupColumn = (colIndex) => colIndex >= 2 && colIndex <= 6;
 
 function validateSourceEdits(cells, patches) {
-  const sourcePatch = patches.findLast((patch) => patch.colIndex === SOURCE_COLUMN);
-  const source = sourcePatch ? sourcePatch.value ?? "" : cells[SOURCE_COLUMN]?.value ?? "";
+  const getNextValue = (colIndex) => {
+    const patch = patches.findLast((entry) => entry.colIndex === colIndex);
+    return patch ? patch.value ?? "" : cells[colIndex]?.value ?? "";
+  };
+  const source = getNextValue(SOURCE_COLUMN);
 
   for (const patch of patches) {
     if (patch.colIndex < SOURCE_COLUMN) continue;
@@ -25,9 +29,17 @@ function validateSourceEdits(cells, patches) {
       return "Select SCTP or aquatics when the source is PROJECT";
     }
   }
+  if (patches.some((patch) => isGroupColumn(patch.colIndex) && (String(patch.value ?? "").trim() || patch.formula))) {
+    const offer = getNextValue(OFFER_COLUMN);
+    const sector = getNextValue(SECTOR_COLUMN);
+    const complete = CRM_SOURCES.includes(source)
+      ? typeof offer === "string" && offer.trim() !== ""
+      : source === PROJECT_SOURCE && SECTOR_OPTIONS.includes(sector);
+    if (!complete) return "Complete Source and Offer Line / Offer Number or Sector before selecting groups";
+  }
   return null;
 }
 
 module.exports = {
-  SOURCE_COLUMN, OFFER_COLUMN, SECTOR_COLUMN, CRM_SOURCES, PROJECT_SOURCE, validateSourceEdits,
+  SOURCE_COLUMN, OFFER_COLUMN, SECTOR_COLUMN, CRM_SOURCES, PROJECT_SOURCE, isGroupColumn, validateSourceEdits,
 };

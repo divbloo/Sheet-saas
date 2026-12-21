@@ -47,7 +47,10 @@ import {
   recalculateData,
 } from "./utils/spreadsheetData";
 import {
+  DISPLAY_COLUMN_ORDER,
   getCellClipboardText,
+  getDisplayColumnRange,
+  getMergeColumnBounds,
   getSheetTableWidth,
 } from "./utils/gridLayout";
 import {
@@ -212,6 +215,15 @@ function App() {
     if (colIndex === SECTOR_COLUMN) return getSheetCell(rowIndex, SOURCE_COLUMN).value === PROJECT_SOURCE;
     return true;
   };
+  const isGroupColumn = (colIndex) => colIndex >= 2 && colIndex <= 6;
+  const hasRequiredSourceDetails = (rowIndex) => {
+    const source = getSheetCell(rowIndex, SOURCE_COLUMN).value;
+    if (CRM_SOURCES.includes(source)) {
+      const offer = getSheetCell(rowIndex, OFFER_COLUMN).value;
+      return typeof offer === "string" && offer.trim() !== "";
+    }
+    return source === PROJECT_SOURCE && SECTOR_OPTIONS.includes(getSheetCell(rowIndex, SECTOR_COLUMN).value);
+  };
 
   const canEditProtectedRow = (rowIndex) => {
     if (!canEdit) return false;
@@ -224,6 +236,7 @@ function App() {
     canEdit &&
     isRowLoaded(rowIndex) &&
     isSourceFieldEnabled(rowIndex, colIndex) &&
+    (!isGroupColumn(colIndex) || hasRequiredSourceDetails(rowIndex)) &&
     (!isFirstConfirmationColumn(colIndex) || isFirstConfirmationEditOpen()) &&
     (
       colIndex > ROW_LOCK_LAST_COLUMN_INDEX ||
@@ -242,6 +255,9 @@ function App() {
   const getCellLockMessage = (rowIndex, colIndex) => {
     if (!isSourceFieldEnabled(rowIndex, colIndex)) {
       return colIndex === OFFER_COLUMN ? "Select CRM A or CRM B to edit the offer" : "Select PROJECT to edit the sector";
+    }
+    if (isGroupColumn(colIndex) && !hasRequiredSourceDetails(rowIndex)) {
+      return "Complete Source and Offer Line / Offer Number or Sector before selecting groups";
     }
     if (isFirstConfirmationColumn(colIndex) && !isFirstConfirmationEditOpen()) {
       return firstConfirmationLockMessage;
@@ -1379,8 +1395,12 @@ function App() {
 
     const rowStart = Math.min(selectedRange.start.row, selectedRange.end.row);
     const rowEnd = Math.max(selectedRange.start.row, selectedRange.end.row);
-    const colStart = Math.min(selectedRange.start.col, selectedRange.end.col);
-    const colEnd = Math.max(selectedRange.start.col, selectedRange.end.col);
+    const bounds = getMergeColumnBounds(selectedRange.start.col, selectedRange.end.col);
+    if (!bounds) {
+      showMessage("Cannot merge across reordered columns or the frozen code column");
+      return;
+    }
+    const { colStart, colEnd } = bounds;
 
     setSelectedSheet((prev) => ({
       ...prev,
@@ -1421,6 +1441,7 @@ function App() {
     const merges = selectedSheet?.meta?.merges || [];
     const merge = merges.find(
       (m) =>
+        getMergeColumnBounds(m.colStart, m.colEnd) &&
         rowIndex >= m.rowStart &&
         rowIndex <= m.rowEnd &&
         colIndex >= m.colStart &&
@@ -1437,19 +1458,17 @@ function App() {
 
     const rowStart = Math.min(selectedRange.start.row, selectedRange.end.row);
     const rowEnd = Math.max(selectedRange.start.row, selectedRange.end.row);
-    const colStart = Math.min(selectedRange.start.col, selectedRange.end.col);
-    const colEnd = Math.max(selectedRange.start.col, selectedRange.end.col);
+    const columns = getDisplayColumnRange(selectedRange.start.col, selectedRange.end.col);
 
     return (
       rowIndex >= rowStart &&
       rowIndex <= rowEnd &&
-      colIndex >= colStart &&
-      colIndex <= colEnd
+      columns.includes(colIndex)
     );
   };
 
   const selectRow = (rowIndex) => {
-    const lastCol = Math.max((selectedSheet?.data?.[rowIndex]?.length || 1) - 1, 0);
+    const lastCol = DISPLAY_COLUMN_ORDER.at(-1);
 
     setSelectedCell({ rowIndex, colIndex: 0 });
     setSelectedRange({
@@ -3794,13 +3813,13 @@ function App() {
               className="sheet-table-full"
               style={{
                 width: getSheetTableWidth(
-                  Array.from({ length: COLS }, (_, colIndex) => getColumnWidth(colIndex))
+                  DISPLAY_COLUMN_ORDER.map(getColumnWidth)
                 ),
               }}
             >
               <colgroup>
                 <col className="corner-col" />
-                {Array.from({ length: COLS }, (_, colIndex) => (
+                {DISPLAY_COLUMN_ORDER.map((colIndex) => (
                   <col key={colIndex} style={{ width: getColumnWidth(colIndex) }} />
                 ))}
               </colgroup>
@@ -3808,9 +3827,10 @@ function App() {
               <thead>
                 <tr>
                   <th className="corner-cell"></th>
-                  {Array.from({ length: COLS }, (_, colIndex) => (
+                  {DISPLAY_COLUMN_ORDER.map((colIndex) => (
                     <th
                       key={colIndex}
+                      className={colIndex === TAX_ITEM_CODE_COLUMN_INDEX ? "pinned-code-column" : undefined}
                       style={{
                         width: getColumnWidth(colIndex),
                         backgroundColor: rowPalette[0].backgroundColor,
@@ -3860,7 +3880,8 @@ function App() {
                         {rowIndex + 1}
                       </th>
 
-                    {row.map((cell, colIndex) => {
+                    {DISPLAY_COLUMN_ORDER.map((colIndex) => {
+                      const cell = row[colIndex];
                       const mergeInfo = getMergeInfo(rowIndex, colIndex);
                       if (mergeInfo && !mergeInfo.isMaster) return null;
 
@@ -3890,6 +3911,7 @@ function App() {
                           colSpan={mergeInfo ? mergeInfo.colEnd - mergeInfo.colStart + 1 : 1}
                           className={[
                             isCodeColumn ? "code-sheet-cell" : "",
+                            isCodeColumn ? "pinned-code-column" : "",
                             isInSelectedRange ? "selected-range-cell" : "",
                             isSelected ? "selected-cell" : "",
                             !cellCanEdit && colIndex <= ROW_LOCK_LAST_COLUMN_INDEX

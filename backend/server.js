@@ -71,7 +71,7 @@ const {
 } = require("./utils/sheetRows");
 const { createERPTemplateData } = require("./utils/erpTemplates");
 const { ACTIVITY_COLUMNS, ACTIVITY_RESET_ADDRESS, getReportPeriod, buildActivityRows } = require("./utils/itemActivity");
-const { SOURCE_COLUMN, validateSourceEdits } = require("./utils/sourceColumns");
+const { SOURCE_COLUMN, isGroupColumn, validateSourceEdits } = require("./utils/sourceColumns");
 const { createSheetPresence } = require("./utils/sheetPresence");
 const { auth } = require("./utils/userHelpers");
 const {
@@ -686,7 +686,7 @@ const applyCellPatchesToRows = async (sheet, user, role, patches) => {
   });
   const existingRowsByIndex = new Map(existingRows.map((row) => [row.rowIndex, row]));
   for (const [rowIndex, rowPatches] of patchesByRow) {
-    if (!rowPatches.some((patch) => patch.colIndex >= SOURCE_COLUMN)) continue;
+    if (!rowPatches.some((patch) => patch.colIndex >= SOURCE_COLUMN || isGroupColumn(patch.colIndex))) continue;
     const errorMessage = validateSourceEdits(normalizeRowCells(existingRowsByIndex.get(rowIndex)?.cells), rowPatches);
     if (errorMessage) {
       const error = new Error(errorMessage);

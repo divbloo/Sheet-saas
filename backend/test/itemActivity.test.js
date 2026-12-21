@@ -29,6 +29,25 @@ test("Source alone survives compact storage without shifting existing columns", 
   }
 });
 
+test("groups require a valid source and its matching detail before selection", () => {
+  const group = { colIndex: 2, value: "Main group" };
+  const crm = { colIndex: 15, value: "CRM A" };
+  const project = { colIndex: 15, value: "PROJECT" };
+  const offer = { colIndex: 16, value: "0003" };
+  const sector = { colIndex: 17, value: "SCTP" };
+  assert.match(validateSourceEdits([], [group]), /Source/);
+  assert.match(validateSourceEdits([], [group, crm]), /Source/);
+  assert.match(validateSourceEdits([], [group, crm, { ...offer, value: "  " }]), /Source/);
+  assert.match(validateSourceEdits([], [group, project]), /Source/);
+  assert.equal(validateSourceEdits([], [group, crm, offer]), null);
+  assert.equal(validateSourceEdits([], [group, project, sector]), null);
+  const oldRow = normalizeRowCells([]);
+  oldRow[15].value = "PROJECT";
+  oldRow[16].value = "0003";
+  assert.match(validateSourceEdits(oldRow, [{ colIndex: 6, value: "Detail" }]), /Source/);
+  assert.equal(validateSourceEdits(oldRow, [{ ...group, value: "" }]), null);
+});
+
 test("the last Cairo day is included and invalid calendar dates are rejected", () => {
   const period = getReportPeriod("2026-04-24", "2026-04-24");
   assert.equal(period.start.toISOString(), "2026-04-23T22:00:00.000Z");

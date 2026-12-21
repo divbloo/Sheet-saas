@@ -1274,6 +1274,17 @@ select:focus {
   vertical-align: middle;
 }
 
+.sheet-table-full .pinned-code-column {
+  position: sticky;
+  right: 0;
+  z-index: 6;
+  border-left: 2px solid #0f766e;
+}
+
+.sheet-table-full thead th.pinned-code-column {
+  z-index: 9;
+}
+
 .sheet-table-full td textarea.code-cell-editor {
   min-height: var(--code-content-height, 36px);
   word-break: break-all;
